@@ -39,6 +39,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/OMTTSRequest.msg"
   "msg/OMTTSResponse.msg"
   "msg/OMChargingStatus.msg"
+  "msg/OMPersonGreetingStatus.msg"
   DEPENDENCIES std_msgs geometry_msgs
 )
 

@@ -910,3 +910,45 @@ class ROSHandlers:
             self.orchestrator.get_logger().error(
                 f"Failed to process cloud API message: {e}"
             )
+
+    def person_greeting_status_callback(self, msg):
+        """
+        Callback function for OMPersonGreetingStatus messages to broadcast person greeting status to frontend.
+
+        Parameters
+        ----------
+        msg : OMPersonGreetingStatus
+            The incoming person greeting status message.
+        """
+        if msg.status != 3:
+            return
+
+        if not hasattr(self.orchestrator, "cloud_connection_manager"):
+            self.orchestrator.get_logger().warning(
+                "Cloud connection manager not available"
+            )
+            return
+
+        try:
+            data = json.loads(msg.message)
+            seconds_until_finished = data.get("seconds_until_finished")
+
+            if seconds_until_finished is None:
+                return
+
+            countdown_data = {
+                "type": "person_greeting_status",
+                "value": int(seconds_until_finished),
+            }
+
+            if self.orchestrator.cloud_connection_manager.local_api_ws:
+                self.orchestrator.cloud_connection_manager.local_api_ws.broadcast(
+                    json.dumps(countdown_data)
+                )
+                self.orchestrator.get_logger().info(
+                    f"Broadcasted person_greeting_status to frontend: {seconds_until_finished}s"
+                )
+        except Exception as e:
+            self.orchestrator.get_logger().error(
+                f"Failed to process person_greeting_status: {e}"
+            )

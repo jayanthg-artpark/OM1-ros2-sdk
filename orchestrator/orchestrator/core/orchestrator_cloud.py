@@ -9,6 +9,7 @@ from om_api.msg import (
     OMAPIResponse,
     OMASRText,
     OMAvatarFaceRequest,
+    OMPersonGreetingStatus,
 )
 
 from ..handlers.ros_handlers import ROSHandlers
@@ -81,6 +82,12 @@ class OrchestratorCloud(Node):
             OMAvatarFaceRequest,
             "/om/avatar/request",
             self.ros_handlers.avatar_request_callback,
+            10,
+        )
+        self.person_greeting_sub = self.create_subscription(
+            OMPersonGreetingStatus,
+            "/om/person_greeting",
+            self.ros_handlers.person_greeting_status_callback,
             10,
         )
 

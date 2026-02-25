@@ -24,7 +24,7 @@ def get_sensor_launch():
     )
     serial_baudrate = LaunchConfiguration(
         "serial_baudrate",
-        default=EnvironmentVariable("SERIAL_BAUDRATE", default_value="115200"),
+        default=EnvironmentVariable("SERIAL_BAUDRATE", default_value="1000000"),
     )
     frame_id = LaunchConfiguration(
         "frame_id", default=EnvironmentVariable("FRAME_ID", default_value="laser")
@@ -38,7 +38,7 @@ def get_sensor_launch():
     )
     scan_mode = LaunchConfiguration(
         "scan_mode",
-        default=EnvironmentVariable("SCAN_MODE", default_value="Sensitivity"),
+        default=EnvironmentVariable("SCAN_MODE", default_value="DenseBoost"),
     )
     d435_camera_stream_enable = LaunchConfiguration(
         "d435_camera_stream_enable",

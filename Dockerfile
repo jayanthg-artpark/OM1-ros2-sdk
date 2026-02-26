@@ -29,6 +29,7 @@ RUN apt-get update && \
     ros-humble-rosidl-typesupport-cpp \
     ros-humble-realsense2-camera \
     ros-humble-depth-image-proc \
+    ros-humble-rviz2 \
     libportaudio2 \
     x11-apps \
     libsm6 \
@@ -89,3 +90,5 @@ RUN echo "deb [trusted=yes] https://download.eclipse.org/zenoh/debian-repo/ /" |
 RUN apt update && apt install zenoh-bridge-ros2dds -y
 
 ENTRYPOINT ["/entrypoint.sh"]
+
+CMD ["/bin/bash", "-c", "source /opt/ros/humble/setup.bash && exec bash"]

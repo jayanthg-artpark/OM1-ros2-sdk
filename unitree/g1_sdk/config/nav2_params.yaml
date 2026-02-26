@@ -67,7 +67,7 @@ controller_server:
       regulated_linear_scaling_min_speed: 0.25  # Minimum speed during curves
 
       # COLLISION AVOIDANCE (reduced sensitivity)
-      use_collision_detection: true
+      use_collision_detection: false
       use_approach_linear_velocity_scaling: true
       approach_velocity_scaling_dist: 0.8  # REDUCED: Start slowing closer to goal (was 1.0)
 

@@ -32,6 +32,7 @@ setup(
             "g1_scan_relay = g1_sdk.g1_scan_relay:main",
             "waypoint_manager = g1_sdk.waypoint_manager:main",
             "insta360_stream = g1_sdk.insta360_stream:main",
+            "named_locations = g1_sdk.named_locations_manager:main",
         ],
     },
 )

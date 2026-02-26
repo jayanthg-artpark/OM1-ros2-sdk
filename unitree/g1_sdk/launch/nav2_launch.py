@@ -2,8 +2,10 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 
 
@@ -15,12 +17,18 @@ def generate_launch_description():
     nav2_config_file = os.path.join(pkg_dir, "config", "nav2_params.yaml")
     slam_launch_file = os.path.join(pkg_dir, "launch", "slam_launch.py")
 
-    from launch.actions import TimerAction
+    # Launch arguments
+    map_file = LaunchConfiguration("map")
+    use_map = PythonExpression(["'", map_file, "' != ''"])
 
-    # Include SLAM launch file with localization mode
+    # Include SLAM launch file
+    # If map is provided, we disable RTAB-Map's own mapping/localization
     slam_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(slam_launch_file),
-        launch_arguments={"localization": "true"}.items(),
+        launch_arguments={
+            "localization": "true",
+            "run_rtabmap": PythonExpression(["'false' if ", use_map, " else 'true'"]),
+        }.items(),
     )
 
     # Nodes to be launched after delay
@@ -47,6 +55,32 @@ def generate_launch_description():
                 }
             ],
         ),
+        # Map Server (only if map is provided)
+        Node(
+            package="nav2_map_server",
+            executable="map_server",
+            name="map_server",
+            output="screen",
+            parameters=[{"yaml_filename": map_file}],
+            condition=IfCondition(use_map),
+        ),
+        # Alternative Localization (only if map is provided)
+        Node(
+            package="om_common",
+            executable="laser_scan_localization",
+            name="laser_scan_localization",
+            output="screen",
+            parameters=[
+                {
+                    "base_frame": "base_link",
+                    "odom_frame": "odom",
+                    "laser_frame": "base_link",
+                    "laser_topic": "scan",
+                    "global_localization_particles": 5000,
+                }
+            ],
+            condition=IfCondition(use_map),
+        ),
         Node(
             package="nav2_lifecycle_manager",
             executable="lifecycle_manager",
@@ -56,15 +90,13 @@ def generate_launch_description():
                 {"use_sim_time": False},
                 {"autostart": True},
                 {
-                    "node_names": [
-                        "controller_server",
-                        "smoother_server",
-                        "planner_server",
-                        "behavior_server",
-                        "bt_navigator",
-                        "waypoint_follower",
-                        "velocity_smoother",
-                    ]
+                    "node_names": PythonExpression(
+                        [
+                            "['map_server', 'controller_server', 'smoother_server', 'planner_server', 'behavior_server', 'bt_navigator', 'waypoint_follower', 'velocity_smoother'] if ",
+                            use_map,
+                            " else ['controller_server', 'smoother_server', 'planner_server', 'behavior_server', 'bt_navigator', 'waypoint_follower', 'velocity_smoother']",
+                        ]
+                    )
                 },
             ],
         ),
@@ -133,8 +165,21 @@ def generate_launch_description():
             name="waypoint_manager",
             output="screen",
         ),
+        Node(
+            package="g1_sdk",
+            executable="named_locations",
+            name="named_locations_manager",
+            output="screen",
+        ),
+      
     ]
 
     return LaunchDescription(
-        [slam_launch, TimerAction(period=5.0, actions=delayed_nodes)]
+        [
+            DeclareLaunchArgument(
+                "map", default_value="", description="Full path to map yaml file"
+            ),
+            slam_launch,
+            TimerAction(period=5.0, actions=delayed_nodes),
+        ]
     )

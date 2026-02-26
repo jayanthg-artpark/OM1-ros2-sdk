@@ -1,5 +1,8 @@
+import json
 import math
+import os
 import threading
+from pathlib import Path
 from typing import Optional
 
 import rclpy
@@ -10,6 +13,13 @@ from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
 from nav_msgs.msg import OccupancyGrid
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+
+LOCATIONS_FILE = Path(
+    os.environ.get(
+        "NAMED_LOCATIONS_FILE",
+        str(Path.home() / ".ros" / "named_locations.json"),
+    )
+)
 
 status_map = {
     0: "UNKNOWN",
@@ -73,6 +83,24 @@ class G1APINode(Node):
         self.api_thread.start()
 
         self.get_logger().info("G1 API Node initialized")
+
+    # ------------------------------------------------------------------
+    # Named locations file helpers (shared with named_locations_manager)
+    # ------------------------------------------------------------------
+
+    def _load_locations(self) -> dict:
+        if LOCATIONS_FILE.exists():
+            try:
+                with open(LOCATIONS_FILE) as f:
+                    return json.load(f)
+            except Exception:
+                pass
+        return {}
+
+    def _save_locations(self, locations: dict):
+        LOCATIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with open(LOCATIONS_FILE, "w") as f:
+            json.dump(locations, f, indent=2)
 
     def run_flask_app(self):
         """
@@ -248,6 +276,87 @@ class G1APINode(Node):
             }
 
             return jsonify(map_info), 200
+
+        @self.app.route("/api/locations", methods=["GET"])
+        def list_locations():
+            """List all saved named locations."""
+            locations = self._load_locations()
+            return jsonify({"locations": locations}), 200
+
+        @self.app.route("/api/locations/save", methods=["POST"])
+        def save_location():
+            """
+            Save the robot's current pose under a name.
+            Body: {"name": "kitchen"}
+            """
+            data = request.json
+            if not data or "name" not in data:
+                return jsonify({"error": "Missing 'name' field"}), 400
+            name = data["name"].strip()
+            if not name:
+                return jsonify({"error": "Name cannot be empty"}), 400
+            if self.pose_data is None:
+                return jsonify({"error": "Robot pose not yet available"}), 503
+
+            pose = self.pose_data.pose.pose
+            locations = self._load_locations()
+            locations[name] = {
+                "x": pose.position.x,
+                "y": pose.position.y,
+                "z": pose.position.z,
+                "qx": pose.orientation.x,
+                "qy": pose.orientation.y,
+                "qz": pose.orientation.z,
+                "qw": pose.orientation.w,
+            }
+            self._save_locations(locations)
+            self.get_logger().info(
+                f"[API] Saved location '{name}': x={pose.position.x:.3f}, y={pose.position.y:.3f}"
+            )
+            return jsonify({"status": "saved", "name": name, "pose": locations[name]}), 200
+
+        @self.app.route("/api/locations/navigate", methods=["POST"])
+        def navigate_to_location():
+            """
+            Navigate the robot to a previously saved named location.
+            Body: {"name": "kitchen"}
+            """
+            data = request.json
+            if not data or "name" not in data:
+                return jsonify({"error": "Missing 'name' field"}), 400
+            name = data["name"].strip()
+            locations = self._load_locations()
+            if name not in locations:
+                return (
+                    jsonify({"error": f"Unknown location '{name}'", "known": list(locations.keys())}),
+                    404,
+                )
+
+            loc = locations[name]
+            pose_msg = PoseStamped()
+            pose_msg.header.stamp = self.get_clock().now().to_msg()
+            pose_msg.header.frame_id = "map"
+            pose_msg.pose.position.x = loc["x"]
+            pose_msg.pose.position.y = loc["y"]
+            pose_msg.pose.position.z = loc["z"]
+            pose_msg.pose.orientation.x = loc["qx"]
+            pose_msg.pose.orientation.y = loc["qy"]
+            pose_msg.pose.orientation.z = loc["qz"]
+            pose_msg.pose.orientation.w = loc["qw"]
+            self.pose_publisher.publish(pose_msg)
+            self.get_logger().info(f"[API] Navigating to location '{name}'")
+            return jsonify({"status": "navigating", "destination": name}), 200
+
+        @self.app.route("/api/locations/<name>", methods=["DELETE"])
+        def delete_location(name):
+            """Delete a saved named location."""
+            locations = self._load_locations()
+            if name not in locations:
+                return jsonify({"error": f"Unknown location '{name}'"}), 404
+            del locations[name]
+            self._save_locations(locations)
+            self.get_logger().info(f"[API] Deleted location '{name}'")
+            return jsonify({"status": "deleted", "name": name}), 200
 
     def pose_callback(self, msg: PoseStamped):
         """

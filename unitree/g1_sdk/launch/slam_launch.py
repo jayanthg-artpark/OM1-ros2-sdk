@@ -108,6 +108,9 @@ def generate_launch_description():
     with open(urdf_file, "r") as infp:
         robot_desc = infp.read()
 
+    from launch.substitutions import PythonExpression
+    run_rtabmap = LaunchConfiguration("run_rtabmap")
+
     return LaunchDescription(
         [
             DeclareLaunchArgument(
@@ -133,6 +136,11 @@ def generate_launch_description():
                 default_value="false",
                 description="Launch RViz for visualization",
             ),
+            DeclareLaunchArgument(
+                "run_rtabmap",
+                default_value="true",
+                description="Whether to run RTAB-Map SLAM/localization",
+            ),
             # Mapping mode node (with delete_db_on_start)
             Node(
                 package="rtabmap_slam",
@@ -146,7 +154,17 @@ def generate_launch_description():
                     "--Vis/EstimationType",
                     "0",
                 ],
-                condition=UnlessCondition(localization),
+                condition=IfCondition(
+                    PythonExpression(
+                        [
+                            "'",
+                            localization,
+                            "' == 'false' and '",
+                            run_rtabmap,
+                            "' == 'true'",
+                        ]
+                    )
+                ),
             ),
             # Localization mode node (no delete, uses existing map)
             Node(
@@ -162,7 +180,17 @@ def generate_launch_description():
                     }
                 ],
                 remappings=remappings,
-                condition=IfCondition(localization),
+                condition=IfCondition(
+                    PythonExpression(
+                        [
+                            "'",
+                            localization,
+                            "' == 'true' and '",
+                            run_rtabmap,
+                            "' == 'true'",
+                        ]
+                    )
+                ),
             ),
             Node(
                 package="rtabmap_viz",
